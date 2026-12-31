@@ -595,39 +595,36 @@ const NB = (() => {
     async connect() {
       const server = await this.device.gatt.connect();
       this.server = server;
-      let lastErr = null;
-      for (const s of SERVICES) {
-        try {
-          const svc = await server.getPrimaryService(s.svc);
-          const chars = await svc.getCharacteristics();
-          const notifies = chars.filter(c => c.properties.notify || c.properties.indicate);
-          const writes = chars.filter(c => c.properties.writeWithoutResponse || c.properties.write);
-          if (!notifies.length || !writes.length) { lastErr = new Error('Service ' + s.label + ' ohne Notify/Write'); continue; }
-          this.writeChars = writes;
-          this.writeChar = writes.find(c => c.uuid === s.write) || writes.find(c => c.properties.writeWithoutResponse) || writes[0];
-          this.notifyChars = notifies;
-          this.notifyChar = notifies.find(c => c.uuid === s.notify) || notifies[0];
-          this.serviceLabel = s.label;
-          break;
-        } catch (e) { lastErr = e; }
-      }
-      if (!this.writeChar || !this.notifyChars.length) throw new Error('Kein passender GATT-Service (' + errText(lastErr) + ')');
-      for (const nc of this.notifyChars) {
-        try { nc.addEventListener('characteristicvaluechanged', this._onValue); await nc.startNotifications(); } catch (e) { lastErr = e; }
-      }
-      log('Kanäle: sende auf …' + this.writeChar.uuid.slice(4, 8) + ', höre auf ' + this.notifyChars.map(c => '…' + c.uuid.slice(4, 8)).join(' '));
-      try {
-        const svcs = await server.getPrimaryServices();
-        for (const sv of svcs) {
-          let cs = []; try { cs = await sv.getCharacteristics(); } catch (e) { continue; }
-          log('Dienst ' + sv.uuid.slice(0, 8));
-          for (const c of cs) {
-            const p = c.properties;
-            const fl = [p.read && 'R', p.write && 'W', p.writeWithoutResponse && 'Wn', p.notify && 'N', p.indicate && 'I'].filter(Boolean).join('');
-            log('  ' + c.uuid.slice(0, 8) + ' [' + fl + ']');
-          }
+      const wanted = new Set(SERVICES.map(s => s.svc));
+      let services = [];
+      try { services = await server.getPrimaryServices(); } catch (e) { }
+      let use = services.filter(sv => wanted.has(sv.uuid));
+      if (!use.length) use = services;
+      this.notifyChars = []; this.writeChars = [];
+      let inst = 0;
+      for (const sv of use) {
+        inst++;
+        let cs = [];
+        try { cs = await sv.getCharacteristics(); } catch (e) { continue; }
+        const lbl = (SERVICES.find(s => s.svc === sv.uuid) || {}).label || sv.uuid.slice(0, 8);
+        log('Dienst ' + sv.uuid.slice(0, 8) + ' #' + inst + ' (' + lbl + ')');
+        for (const c of cs) {
+          const p = c.properties;
+          const fl = [p.read && 'R', p.write && 'W', p.writeWithoutResponse && 'Wn', p.notify && 'N', p.indicate && 'I'].filter(Boolean).join('');
+          log('  ' + c.uuid.slice(0, 8) + ' [' + fl + ']');
+          if (p.notify || p.indicate) { c._inst = inst; this.notifyChars.push(c); }
+          if (p.writeWithoutResponse || p.write) { c._inst = inst; this.writeChars.push(c); }
         }
-      } catch (e) { log('GATT-Dump nicht möglich: ' + errText(e)); }
+        if (!this.serviceLabel && SERVICES.find(s => s.svc === sv.uuid)) this.serviceLabel = lbl;
+      }
+      if (!this.serviceLabel) this.serviceLabel = use[0] ? use[0].uuid.slice(0, 8) : 'GATT';
+      this.writeChar = this.writeChars[0];
+      this.notifyChar = this.notifyChars[0];
+      if (!this.writeChar || !this.notifyChars.length) throw new Error('Kein passender GATT-Service/Kanal gefunden');
+      for (const nc of this.notifyChars) {
+        try { nc.addEventListener('characteristicvaluechanged', this._onValue); await nc.startNotifications(); } catch (e) { }
+      }
+      log('Höre auf ' + this.notifyChars.length + ' Kanälen (' + this.notifyChars.map(c => '#' + c._inst + '…' + c.uuid.slice(4, 8)).join(' ') + '), ' + this.writeChars.length + ' Schreibkanäle');
       this.device.addEventListener('gattserverdisconnected', this._onDisconnect);
       await this.drain(150);
     }
@@ -789,7 +786,7 @@ const NB = (() => {
     const writeCands = (link.writeChars && link.writeChars.length) ? link.writeChars : [link.writeChar];
     for (const wc of writeCands) {
     link.writeChar = wc;
-    if (writeCands.length > 1) log('— Schreibkanal …' + wc.uuid.slice(4, 8) + ' versuchen —');
+    if (writeCands.length > 1) log('— Schreibkanal #' + (wc._inst || '?') + '…' + wc.uuid.slice(4, 8) + ' versuchen —');
     for (const prof of profiles) {
       try {
         const ecb = prof.fw ? N.FW_DATA : N.ZEROS16;
@@ -798,7 +795,7 @@ const NB = (() => {
         const req = N.buildFrame(N.BOARD_BLE, N.CMD.PRE_COMM, 0, new Uint8Array(0), prof.sync);
         await link.drain(90);
         await link.send(N.encryptFrame(ctx, req));
-        const deadline = Date.now() + 3000;
+        const deadline = Date.now() + 2000;
         const rxBefore = link.rxCount;
         let resp = null, rxFrames = 0, rxBad = 0;
         while (Date.now() < deadline) {
