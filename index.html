@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ZT3 Tuner">
+<title>ZT3 Pro Tuner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0d10;
+    --card: #14181d;
+    --card2: #1b2027;
+    --line: #262d36;
+    --txt: #e8ecf1;
+    --dim: #8b96a5;
+    --accent: #ffb300;
+    --ok: #38d07a;
+    --err: #ff5a5a;
+    --warn: #ffb300;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--txt); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  main { max-width: 560px; margin: 0 auto; padding: 14px 14px 48px; }
+  header { max-width: 560px; margin: 0 auto; padding: 18px 16px 4px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.2px; }
+  header h1 span { color: var(--accent); }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a5563; flex: 0 0 auto; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(56,208,122,.7); }
+  .dot.busy { background: var(--accent); animation: pulse 1s infinite; }
+  .dot.err { background: var(--err); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--dim); font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--dim); margin: 10px 0 5px; }
+  input, select {
+    width: 100%; min-height: 48px; padding: 10px 12px; font-size: 17px; color: var(--txt);
+    background: var(--card2); border: 1px solid var(--line); border-radius: 12px; outline: none;
+    -webkit-appearance: none; appearance: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  button {
+    width: 100%; min-height: 52px; padding: 12px 16px; font-size: 17px; font-weight: 600; color: #10130f;
+    background: var(--accent); border: 0; border-radius: 14px; cursor: pointer;
+    touch-action: manipulation; user-select: none;
+  }
+  button:active { transform: scale(.985); filter: brightness(1.08); }
+  button:disabled { opacity: .45; }
+  button.ghost { background: var(--card2); color: var(--txt); border: 1px solid var(--line); }
+  button.danger { background: #2a1d1d; color: #ff8a8a; border: 1px solid #4a2a2a; }
+  button.small { min-height: 44px; font-size: 15px; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; min-width: 0; }
+  .speedbox { text-align: center; padding: 6px 0 12px; }
+  .speedbox .big { font-size: 64px; font-weight: 800; line-height: 1; letter-spacing: -1px; color: var(--txt); }
+  .speedbox .unit { font-size: 18px; color: var(--dim); font-weight: 600; margin-left: 4px; }
+  .speedbox .detail { margin-top: 8px; font-size: 13px; color: var(--dim); }
+  .regrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .regrow:last-child { border-bottom: 0; }
+  .regrow .regname { color: var(--dim); }
+  .regrow .regname b { color: var(--txt); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 600; }
+  .regrow .val { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; text-align: right; white-space: nowrap; }
+  details { margin-top: 0; }
+  summary { cursor: pointer; font-size: 13px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--dim); font-weight: 600; list-style: none; padding: 2px 0; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: " ▾"; }
+  details[open] summary::after { content: " ▴"; }
+  .hint { font-size: 12.5px; color: var(--dim); margin-top: 10px; line-height: 1.45; }
+  .logbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .logbar h2 { margin: 0; }
+  .logbar button { width: auto; min-height: 34px; padding: 4px 12px; font-size: 13px; border-radius: 10px; }
+  #log { font: 12px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; max-height: 260px; overflow-y: auto; color: var(--dim); word-break: break-word; }
+  #log div { padding: 1px 0; }
+  #log .ok { color: var(--ok); }
+  #log .err { color: var(--err); }
+  #log .warn { color: var(--warn); }
+  .note { font-size: 12px; color: var(--dim); text-align: center; margin-top: 18px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ZT3 <span>Pro</span> Tuner</h1>
+  <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Nicht verbunden</span></div>
+</header>
+<main>
+
+  <section class="card">
+    <h2>Verbindung</h2>
+    <button id="btnConnect">Roller verbinden</button>
+    <label for="nameInput">BLE-Name / Seriennummer (Verschlüsselungsschlüssel)</label>
+    <input id="nameInput" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="wird beim Verbinden gesetzt">
+    <div class="hint">Beim Verbinden öffnet sich die Bluetooth-Auswahl. Der Roller muss wach sein und darf nicht mit einer anderen App verbunden sein.</div>
+  </section>
+
+  <section id="cardSpeed" class="card" hidden>
+    <h2>Geschwindigkeitslimit</h2>
+    <div class="speedbox">
+      <span id="curSpeed" class="big">–</span><span class="unit">km/h</span>
+      <div id="curDetail" class="detail"></div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="targetSpeed">Ziel (km/h)</label>
+        <input id="targetSpeed" type="text" inputmode="decimal" value="35">
+      </div>
+      <div>
+        <label for="scaleSel">Einheit 0x46</label>
+        <select id="scaleSel">
+          <option value="auto">Automatisch</option>
+          <option value="kmh">km/h ganz</option>
+          <option value="tenths">Zehntel km/h</option>
+        </select>
+      </div>
+    </div>
+    <label>&nbsp;</label>
+    <button id="btnSetSpeed">Limit setzen &amp; prüfen</button>
+    <div class="hint">Schreibt VCU-Register 0x46 per WRITE_NR und liest zur Bestätigung zurück. „Automatisch“ rät aus dem Istwert: roh ≥ 150 gilt als Zehntel-km/h, sonst ganze km/h.</div>
+  </section>
+
+  <section id="cardRegs" class="card" hidden>
+    <div class="logbar"><h2>VCU-Register</h2><button id="btnRefreshRegs" class="ghost small">Neu lesen</button></div>
+    <div id="regRows"></div>
+  </section>
+
+  <section id="cardExpert" class="card" hidden>
+    <details>
+      <summary>Expertenmodus (Register lesen / schreiben)</summary>
+      <label for="exTarget">Board</label>
+      <select id="exTarget">
+        <option value="16" selected>16 · VCU</option>
+        <option value="04">04 · BLE</option>
+        <option value="02">02 · MCU</option>
+        <option value="23">23 · TFT</option>
+        <option value="07">07 · BMS1</option>
+        <option value="06">06 · BMS2</option>
+      </select>
+      <div class="row">
+        <div>
+          <label for="exReg">Register (hex)</label>
+          <input id="exReg" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" value="0x46">
+        </div>
+        <div>
+          <label for="exLen">Länge (Bytes)</label>
+          <input id="exLen" type="text" inputmode="numeric" value="2">
+        </div>
+      </div>
+      <label>&nbsp;</label>
+      <button id="btnExRead" class="ghost small">Register lesen</button>
+      <label for="exData">Schreibdaten (hex, z. B. 2300)</label>
+      <input id="exData" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="2300">
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;">
+        <input id="exAck" type="checkbox" style="width:22px;min-height:22px;flex:0 0 auto;">
+        <span style="font-size:15px;color:var(--txt);">Mit Bestätigung (CMD_WRITE 0x02 statt WRITE_NR 0x03)</span>
+      </label>
+      <label>&nbsp;</label>
+      <button id="btnExWrite" class="ghost small">Register schreiben</button>
+      <div class="hint">Fallback, falls 0x46 nicht hält: 0x48 (setGearSR), 0x47 (setGearED), 0x5A (setGearMode) mit passendem Hex-Wert schreiben und danach „Neu lesen“.</div>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="logbar"><h2>Protokoll</h2><button id="btnClearLog" class="ghost small">Leeren</button></div>
+    <div id="log"></div>
+  </section>
+
+  <div class="note">Läuft komplett offline auf dem Telefon · Ninebot Encryption2</div>
+</main>
+
+<script id="nb-core">
+// ==== NB-CORE-BEGIN ====
+const NB = (() => {
+  'use strict';
+
+  const SYNC1 = 0x5A, SYNC_A5 = 0xA5, SYNC_B5 = 0xB5, BT_ID = 0x3E;
+  const FW_DATA = Uint8Array.from([0x97,0xCF,0xB8,0x02,0x84,0x41,0x43,0xDE,0x56,0x00,0x2B,0x3B,0x34,0x78,0x0A,0x5D]);
+  const ZEROS16 = new Uint8Array(16);
+  const CMD = { READ: 0x01, WRITE: 0x02, WRITE_NR: 0x03, READ_RESP: 0x04, WRITE_RESP: 0x05, PRE_COMM: 0x5B, SET_PWD: 0x5C, AUTH: 0x5D };
+  const BOARD_VCU = 0x16, BOARD_BLE = 0x04;
+
+  // ---- byte helpers -------------------------------------------------------
+  const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const fromHex = s => {
+    const clean = String(s || '').replace(/[^0-9a-fA-F]/g, '');
+    if (clean.length % 2) throw new Error('Hex-Länge ungerade');
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
+    return out;
+  };
+  const concatBytes = (...arrs) => {
+    const len = arrs.reduce((n, a) => n + a.length, 0);
+    const out = new Uint8Array(len); let off = 0;
+    for (const a of arrs) { out.set(a, off); off += a.length; }
+    return out;
+  };
+  const pad16 = u8 => { const out = new Uint8Array(16); out.set((u8 || new Uint8Array(0)).slice(0, 16)); return out; };
+  const bytesEqual = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+  const utf8 = s => new TextEncoder().encode(s);
+  const ascii = u8 => Array.from(u8, b => (b >= 32 && b < 127) ? String.fromCharCode(b) : '.').join('');
+  const u16le = u8 => (u8[0] | (u8[1] << 8)) & 0xffff;
+  const u16leBytes = v => Uint8Array.from([v & 0xff, (v >> 8) & 0xff]);
+
+  // ---- AES-128 (encrypt only) --------------------------------------------
+  function xtime(a) { return ((a << 1) ^ ((a & 0x80) ? 0x1b : 0)) & 0xff; }
+  function gfMul(a, b) { let p = 0; for (let i = 0; i < 8; i++) { if (b & 1) p ^= a; a = xtime(a); b >>= 1; } return p; }
+  const SBOX = (() => {
+    const inv = new Uint8Array(256);
+    for (let x = 1; x < 256; x++) for (let y = 1; y < 256; y++) if (gfMul(x, y) === 1) { inv[x] = y; break; }
+    const rotl = (x, n) => ((x << n) | (x >>> (8 - n))) & 0xff;
+    const s = new Uint8Array(256);
+    for (let x = 0; x < 256; x++) { const i = inv[x]; s[x] = (i ^ rotl(i, 1) ^ rotl(i, 2) ^ rotl(i, 3) ^ rotl(i, 4) ^ 0x63) & 0xff; }
+    return s;
+  })();
+  const RCON = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
+  function aesExpandKey(key) {
+    const rk = new Uint8Array(176); rk.set(key);
+    let r = 0;
+    for (let bytes = 16; bytes < 176; bytes += 4) {
+      let t0 = rk[bytes - 4], t1 = rk[bytes - 3], t2 = rk[bytes - 2], t3 = rk[bytes - 1];
+      if (bytes % 16 === 0) {
+        const tmp = t0;
+        t0 = SBOX[t1] ^ RCON[r++];
+        t1 = SBOX[t2];
+        t2 = SBOX[t3];
+        t3 = SBOX[tmp];
+      }
+      rk[bytes] = rk[bytes - 16] ^ t0;
+      rk[bytes + 1] = rk[bytes - 15] ^ t1;
+      rk[bytes + 2] = rk[bytes - 14] ^ t2;
+      rk[bytes + 3] = rk[bytes - 13] ^ t3;
+    }
+    return rk;
+  }
+  function aesBlock(rk, input) {
+    const s = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) s[i] = input[i] ^ rk[i];
+    for (let round = 1; round <= 10; round++) {
+      for (let i = 0; i < 16; i++) s[i] = SBOX[s[i]];
+      let t;
+      t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
+      t = s[2]; s[2] = s[10]; s[10] = t;
+      t = s[6]; s[6] = s[14]; s[14] = t;
+      t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
+      if (round !== 10) {
+        for (let c = 0; c < 4; c++) {
+          const i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3], x = a0 ^ a1 ^ a2 ^ a3;
+          s[i] ^= x ^ xtime(a0 ^ a1);
+          s[i + 1] ^= x ^ xtime(a1 ^ a2);
+          s[i + 2] ^= x ^ xtime(a2 ^ a3);
+          s[i + 3] ^= x ^ xtime(a3 ^ a0);
+        }
+      }
+      const o = 16 * round;
+      for (let i = 0; i < 16; i++) s[i] ^= rk[o + i];
+    }
+    return s;
+  }
+
+  // ---- SHA-1 --------------------------------------------------------------
+  function sha1(msg) {
+    const ml = msg.length;
+    const buf = new Uint8Array((((ml + 9 + 63) >> 6) << 6));
+    buf.set(msg); buf[ml] = 0x80;
+    const dv = new DataView(buf.buffer);
+    const bits = ml * 8;
+    dv.setUint32(buf.length - 8, Math.floor(bits / 0x100000000));
+    dv.setUint32(buf.length - 4, bits >>> 0);
+    let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+    const w = new Uint32Array(80);
+    for (let off = 0; off < buf.length; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+      for (let i = 16; i < 80; i++) { const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]; w[i] = (x << 1) | (x >>> 31); }
+      let a = h0, b = h1, c = h2, d = h3, e = h4;
+      for (let i = 0; i < 80; i++) {
+        let f, k;
+        if (i < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999; }
+        else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+        else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+        else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+        const t = ((((a << 5) | (a >>> 27)) >>> 0) + f + e + k + w[i]) >>> 0;
+        e = d; d = c; c = ((b << 30) | (b >>> 2)) >>> 0; b = a; a = t;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+    }
+    const out = new Uint8Array(20); const odv = new DataView(out.buffer);
+    odv.setUint32(0, h0); odv.setUint32(4, h1); odv.setUint32(8, h2); odv.setUint32(12, h3); odv.setUint32(16, h4);
+    return out;
+  }
+
+  // ---- SHA-256 ------------------------------------------------------------
+  const K256 = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ]);
+  function sha256(msg) {
+    const ml = msg.length;
+    const buf = new Uint8Array((((ml + 9 + 63) >> 6) << 6));
+    buf.set(msg); buf[ml] = 0x80;
+    const dv = new DataView(buf.buffer);
+    const bits = ml * 8;
+    dv.setUint32(buf.length - 8, Math.floor(bits / 0x100000000));
+    dv.setUint32(buf.length - 4, bits >>> 0);
+    let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    const w = new Uint32Array(64);
+    for (let off = 0; off < buf.length; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
+        const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const ch = (e & f) ^ ((~e) & g);
+        const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+    }
+    const out = new Uint8Array(32); const odv = new DataView(out.buffer);
+    odv.setUint32(0, h0); odv.setUint32(4, h1); odv.setUint32(8, h2); odv.setUint32(12, h3);
+    odv.setUint32(16, h4); odv.setUint32(20, h5); odv.setUint32(24, h6); odv.setUint32(28, h7);
+    return out;
+  }
+
+  // ---- Ninebot Encryption2 ------------------------------------------------
+  function deriveKey(key1, key2) {
+    const k1 = pad16(key1 || new Uint8Array(0));
+    const k2 = (key2 && key2.length) ? pad16(key2) : ZEROS16;
+    return sha1(concatBytes(k1, k2)).slice(0, 16);
+  }
+  function buildNonce(counter, auth) {
+    const n = new Uint8Array(13);
+    n[0] = (counter >>> 24) & 0xff; n[1] = (counter >>> 16) & 0xff; n[2] = (counter >>> 8) & 0xff; n[3] = counter & 0xff;
+    n.set(auth.slice(0, 8), 4);
+    return n;
+  }
+  function ctrXor(rk, data, nonce) {
+    const out = new Uint8Array(data.length);
+    const blk = new Uint8Array(16);
+    let ctr = 1;
+    for (let off = 0; off < data.length; off += 16, ctr++) {
+      blk[0] = 0x01; blk.set(nonce, 1); blk[14] = 0; blk[15] = ctr & 0xff;
+      const ks = aesBlock(rk, blk);
+      const n = Math.min(16, data.length - off);
+      for (let j = 0; j < n; j++) out[off + j] = data[off + j] ^ ks[j];
+    }
+    return out;
+  }
+  function cbcMac(rk, plain, nonce) {
+    const b0 = new Uint8Array(16); b0[0] = 0x59; b0.set(nonce, 1); b0[15] = (plain.length - 3) & 0xff;
+    let x = aesBlock(rk, b0);
+    const aad = new Uint8Array(16); aad[0] = plain[0]; aad[1] = plain[1]; aad[2] = plain[2];
+    const xa = new Uint8Array(16); for (let i = 0; i < 16; i++) xa[i] = x[i] ^ aad[i];
+    x = aesBlock(rk, xa);
+    for (let off = 3; off < plain.length; off += 16) {
+      const ch = new Uint8Array(16);
+      const n = Math.min(16, plain.length - off);
+      for (let j = 0; j < n; j++) ch[j] = plain[off + j];
+      const xc = new Uint8Array(16); for (let i = 0; i < 16; i++) xc[i] = x[i] ^ ch[i];
+      x = aesBlock(rk, xc);
+    }
+    return x.slice(0, 4);
+  }
+  function makeCtx(ecb) {
+    return { key1: new Uint8Array(0), key2: null, auth: new Uint8Array(16), counter: 0, ecb: ecb || FW_DATA };
+  }
+  function encryptFrame(ctx, plain) {
+    const header = plain.slice(0, 3);
+    const rk = aesExpandKey(deriveKey(ctx.key1, ctx.key2));
+    if (ctx.counter > 0) {
+      ctx.counter = (ctx.counter + 1) & 0xffff; if (ctx.counter === 0) ctx.counter = 1;
+      const nonce = buildNonce(ctx.counter, ctx.auth);
+      const tag = cbcMac(rk, plain, nonce);
+      const ct = ctrXor(rk, plain.slice(3), nonce);
+      const a0blk = new Uint8Array(16); a0blk[0] = 0x01; a0blk.set(nonce, 1); a0blk[15] = 0;
+      const a0 = aesBlock(rk, a0blk);
+      const encTag = new Uint8Array(4); for (let i = 0; i < 4; i++) encTag[i] = tag[i] ^ a0[i];
+      return concatBytes(header, ct, encTag, Uint8Array.from([(ctx.counter >>> 8) & 0xff, ctx.counter & 0xff]));
+    }
+    const payload = plain.slice(3);
+    let sum = 0; for (let i = 0; i < payload.length; i++) sum += payload[i];
+    const checksum = (~sum) & 0xffff;
+    const ks = aesBlock(rk, ctx.ecb);
+    const body = new Uint8Array(payload.length);
+    for (let i = 0; i < payload.length; i++) body[i] = payload[i] ^ ks[i % 16];
+    return concatBytes(header, body, Uint8Array.from([0, 0, checksum & 0xff, (checksum >>> 8) & 0xff, 0, 0]));
+  }
+  function decryptFrame(ctx, frame) {
+    const L = frame.length;
+    if (L < 13 || L < (frame[2] + 13)) return { ok: false };
+    const rk = aesExpandKey(deriveKey(ctx.key1, ctx.key2));
+    const header = frame.slice(0, 3);
+    const body = frame.slice(3, L - 6);
+    const tail = frame.slice(L - 6);
+    const recvCounter = (tail[4] << 8) | tail[5];
+    if (recvCounter > 0) {
+      const nonce = buildNonce(recvCounter, ctx.auth);
+      const payload = ctrXor(rk, body, nonce);
+      const plain = concatBytes(header, payload);
+      const a0blk = new Uint8Array(16); a0blk[0] = 0x01; a0blk.set(nonce, 1); a0blk[15] = 0;
+      const a0 = aesBlock(rk, a0blk);
+      const recvTag = new Uint8Array(4); for (let i = 0; i < 4; i++) recvTag[i] = tail[i] ^ a0[i];
+      const exp = cbcMac(rk, plain, nonce);
+      let ok = true; for (let i = 0; i < 4; i++) if (recvTag[i] !== exp[i]) ok = false;
+      return ok ? { ok: true, plain } : { ok: false };
+    }
+    const ks = aesBlock(rk, ctx.ecb);
+    const payload = new Uint8Array(body.length);
+    for (let i = 0; i < body.length; i++) payload[i] = body[i] ^ ks[i % 16];
+    const plain = concatBytes(header, payload);
+    let sum = 0; for (let i = 3; i < plain.length; i++) sum += plain[i];
+    const exp = (~sum) & 0xffff;
+    const got = tail[2] | (tail[3] << 8);
+    return exp === got ? { ok: true, plain } : { ok: false };
+  }
+
+  // ---- frames -------------------------------------------------------------
+  function buildFrame(target, cmd, index, data, sync2) {
+    data = data || new Uint8Array(0);
+    const out = new Uint8Array(7 + data.length);
+    out[0] = SYNC1; out[1] = sync2; out[2] = data.length; out[3] = BT_ID; out[4] = target; out[5] = cmd; out[6] = index;
+    out.set(data, 7);
+    return out;
+  }
+  function parseResponse(plain, sync2) {
+    if (!plain || plain.length < 7) return null;
+    if (plain[0] !== SYNC1 || plain[1] !== sync2 || plain[4] !== BT_ID) return null;
+    const len = plain[2];
+    if (plain.length < 7 + len) return null;
+    return { src: plain[3], cmd: plain[5], index: plain[6], data: plain.slice(7, 7 + len) };
+  }
+
+  // ---- java.util.Random-compatible password --------------------------------
+  const MASK48 = (1n << 48n) - 1n;
+  const J_MULT = 0x5DEECE66Dn, J_ADD = 0xBn;
+  function makeJavaRandom(seed) {
+    let s = (BigInt.asUintN(64, seed) ^ J_MULT) & MASK48;
+    return {
+      next(bits) { s = (s * J_MULT + J_ADD) & MASK48; return Number(s >> BigInt(48 - bits)); },
+      nextBytes(n) {
+        const out = new Uint8Array(n); let i = 0;
+        while (i < n) {
+          const rnd = this.next(32);
+          const k = Math.min(4, n - i);
+          for (let j = 0; j < k; j++) out[i++] = (rnd >>> (8 * j)) & 0xff;
+        }
+        return out;
+      }
+    };
+  }
+  function generatePassword(auth, timeMs) {
+    let j = 0n;
+    for (let i = 0; i < auth.length; i++) {
+      const sb = auth[i] < 128 ? auth[i] : auth[i] - 256;
+      const shift = ((i % 8) * 8) & 31;
+      const val = sb << shift;
+      j = BigInt.asIntN(64, j + BigInt(val));
+    }
+    const seed = BigInt.asIntN(64, BigInt(Math.trunc(timeMs)) + j);
+    const rng = makeJavaRandom(seed);
+    return sha256(rng.nextBytes(16)).slice(0, 16);
+  }
+
+  // ---- speed scale helpers -------------------------------------------------
+  function pickScale(currentRaw, mode) {
+    if (mode === 'kmh' || mode === 'tenths') return mode;
+    return currentRaw >= 150 ? 'tenths' : 'kmh';
+  }
+  function encodeSpeed(kmh, scale) {
+    const value = scale === 'tenths' ? Math.round(kmh * 10) : Math.round(kmh);
+    if (!(value >= 0 && value <= 0xffff)) throw new Error('Geschwindigkeit außerhalb des u16-Bereichs');
+    return { value, payload: u16leBytes(value) };
+  }
+
+  return {
+    SYNC1, SYNC_A5, SYNC_B5, BT_ID, FW_DATA, ZEROS16, CMD, BOARD_VCU, BOARD_BLE,
+    hex, fromHex, concatBytes, pad16, bytesEqual, utf8, ascii, u16le, u16leBytes,
+    sha1, sha256, aesExpandKey, aesBlock,
+    deriveKey, makeCtx, encryptFrame, decryptFrame, buildFrame, parseResponse,
+    generatePassword, pickScale, encodeSpeed
+  };
+})();
+// ==== NB-CORE-END ====
+</script>
+
+<script id="nb-app">
+// ==== NB-APP-BEGIN ====
+(() => {
+  'use strict';
+  const N = NB;
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const hexByte = b => '0x' + b.toString(16).padStart(2, '0').toUpperCase();
+
+  const SERVICES = [
+    { svc: '6e400001-0000-0000-006e-696e65626f74', write: '6e400002-0000-0000-006e-696e65626f74', notify: '6e400004-0000-0000-006e-696e65626f74', label: 'Ninebot Custom' },
+    { svc: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', write: '6e400002-b5a3-f393-e0a9-e50e24dcca9e', notify: '6e400003-b5a3-f393-e0a9-e50e24dcca9e', label: 'Nordic UART' }
+  ];
+
+  const REGS = [
+    { reg: 0x46, name: 'rGearSRMax / setMaxSpeed' },
+    { reg: 0x47, name: 'rGearED / setGearED' },
+    { reg: 0x48, name: 'rGearSR / setGearSR' },
+    { reg: 0x43, name: 'rGearEDMin' },
+    { reg: 0x44, name: 'rGearSRMin' },
+    { reg: 0x45, name: 'rGearEDMax' },
+    { reg: 0x5A, name: 'rGearMode' },
+    { reg: 0x57, name: 'rSpeed' },
+    { reg: 0x42, name: 'rStartSpeed' },
+    { reg: 0x6E, name: 'rSGear' },
+    { reg: 0x79, name: 'rEGear' },
+    { reg: 0x7A, name: 'rDGear' }
+  ];
+
+  const SESSION_KEY = 'zt3_sessions_v1';
+  const S = {
+    device: null, link: null, ctx: null, sync2: N.SYNC_A5, name: '', pwd: null, sn: null,
+    profileLabel: '', connected: false, busy: false, regs: {}
+  };
+
+  // ---- UI helpers ---------------------------------------------------------
+  function log(msg, cls) {
+    const el = $('log');
+    const t = new Date();
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = '[' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + ':' + String(t.getSeconds()).padStart(2, '0') + '] ' + msg;
+    el.appendChild(line);
+    while (el.childNodes.length > 250) el.removeChild(el.firstChild);
+    el.scrollTop = el.scrollHeight;
+  }
+  function setStatus(text, cls) { $('statusText').textContent = text; $('statusDot').className = 'dot' + (cls ? ' ' + cls : ''); }
+  function setBusy(b) {
+    S.busy = b;
+    for (const id of ['btnConnect', 'btnSetSpeed', 'btnRefreshRegs', 'btnExRead', 'btnExWrite']) {
+      const el = $(id); if (el) el.disabled = b;
+    }
+  }
+  function showConnected(ok) {
+    $('cardSpeed').hidden = !ok;
+    $('cardRegs').hidden = !ok;
+    $('cardExpert').hidden = !ok;
+    const btn = $('btnConnect');
+    btn.textContent = ok ? 'Trennen' : 'Roller verbinden';
+    btn.classList.toggle('danger', ok);
+  }
+  function errText(e) { return (e && (e.message || e.name)) ? (e.message || e.name) : String(e); }
+  function fmtKmh(v) { return Number.isInteger(v) ? String(v) : v.toFixed(1); }
+
+  // ---- session store ------------------------------------------------------
+  function loadSessions() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveSession(id, name, pwd, sn) {
+    const all = loadSessions();
+    all[id] = { name: name, pwd: N.hex(pwd), sn: N.hex(sn), ts: Date.now() };
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(all)); } catch (e) { /* Speicher voll / privat */ }
+  }
+  function findSession(id, name) {
+    const all = loadSessions();
+    let e = all[id];
+    if (!e) e = Object.values(all).find(v => v && v.name === name);
+    if (!e || !e.pwd) return null;
+    try { const p = N.fromHex(e.pwd); return p.length === 16 ? p : null; } catch (err) { return null; }
+  }
+
+  // ---- BLE transport ------------------------------------------------------
+  class Link {
+    constructor(device) {
+      this.device = device; this.writeChar = null; this.notifyChar = null;
+      this.serviceLabel = ''; this.buf = []; this.frames = []; this.waiters = [];
+      this._onValue = ev => this._onNotify(ev.target.value);
+      this._onDisconnect = () => onDisconnected();
+    }
+    async connect() {
+      const server = await this.device.gatt.connect();
+      let lastErr = null;
+      for (const s of SERVICES) {
+        try {
+          const svc = await server.getPrimaryService(s.svc);
+          const w = await svc.getCharacteristic(s.write);
+          const n = await svc.getCharacteristic(s.notify);
+          this.writeChar = w; this.notifyChar = n; this.serviceLabel = s.label;
+          break;
+        } catch (e) { lastErr = e; }
+      }
+      if (!this.writeChar) throw new Error('Kein passender GATT-Service (' + errText(lastErr) + ')');
+      this.notifyChar.addEventListener('characteristicvaluechanged', this._onValue);
+      await this.notifyChar.startNotifications();
+      this.device.addEventListener('gattserverdisconnected', this._onDisconnect);
+      await this.drain(150);
+    }
+    async close() {
+      try { if (this.notifyChar) { this.notifyChar.removeEventListener('characteristicvaluechanged', this._onValue); await this.notifyChar.stopNotifications(); } } catch (e) { }
+      try { this.device.removeEventListener('gattserverdisconnected', this._onDisconnect); } catch (e) { }
+      try { if (this.device.gatt.connected) this.device.gatt.disconnect(); } catch (e) { }
+      this.frames = []; this.buf = []; this.waiters.splice(0).forEach(w => { clearTimeout(w.timer); w.reject(new Error('geschlossen')); });
+    }
+    _onNotify(dv) {
+      if (!dv) return;
+      for (let i = 0; i < dv.byteLength; i++) this.buf.push(dv.getUint8(i));
+      this._extract();
+    }
+    _extract() {
+      const b = this.buf;
+      for (;;) {
+        let idx = -1;
+        for (let k = 0; k + 1 < b.length; k++) if (b[k] === 0x5A && (b[k + 1] === 0xA5 || b[k + 1] === 0xB5)) { idx = k; break; }
+        if (idx < 0) {
+          if (b.length && b[b.length - 1] === 0x5A) b.splice(0, b.length - 1); else b.length = 0;
+          return;
+        }
+        if (idx > 0) b.splice(0, idx);
+        if (b.length < 3) return;
+        const total = b[2] + 13;
+        if (b.length < total) return;
+        this._push(Uint8Array.from(b.splice(0, total)));
+      }
+    }
+    _push(frame) {
+      const w = this.waiters.shift();
+      if (w) { clearTimeout(w.timer); w.resolve(frame); return; }
+      this.frames.push(frame);
+      if (this.frames.length > 32) this.frames.shift();
+    }
+    recvRaw(timeoutMs) {
+      if (this.frames.length) return Promise.resolve(this.frames.shift());
+      return new Promise((resolve, reject) => {
+        const w = { resolve: resolve, reject: reject, timer: null };
+        w.timer = setTimeout(() => {
+          const k = this.waiters.indexOf(w);
+          if (k >= 0) this.waiters.splice(k, 1);
+          reject(new Error('timeout'));
+        }, Math.max(20, timeoutMs));
+        this.waiters.push(w);
+      });
+    }
+    async drain(ms) { if (ms) await sleep(ms); this.frames = []; this.buf = []; }
+    async send(data) {
+      const write = this.writeChar;
+      const method = write.writeValueWithoutResponse ? 'writeValueWithoutResponse' : 'writeValue';
+      for (let off = 0; off < data.length; off += 20) {
+        const chunk = data.slice(off, off + 20);
+        await write[method](chunk);
+        if (off + 20 < data.length) await sleep(12);
+      }
+    }
+  }
+
+  class ProfileMismatch extends Error { }
+
+  // ---- handshake ----------------------------------------------------------
+  async function connectFlow() {
+    if (!navigator.bluetooth) {
+      log('Web Bluetooth nicht verfügbar. Diese Seite in Bluefy (iOS) öffnen – nicht in Safari.', 'err');
+      return;
+    }
+    setBusy(true);
+    try {
+      log('Bluetooth-Auswahl öffnen …');
+      const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES.map(s => s.svc) });
+      S.device = device;
+      if (device.name) $('nameInput').value = device.name;
+      await establish();
+    } catch (e) {
+      if (e && e.name === 'NotFoundError') log('Auswahl abgebrochen.');
+      else log('Fehler: ' + errText(e), 'err');
+      setStatus(S.connected ? 'Verbunden' : 'Nicht verbunden', S.connected ? 'ok' : '');
+    } finally { setBusy(false); }
+  }
+
+  function onDisconnected() {
+    if (!S.connected && !S.link) return;
+    S.connected = false; S.link = null;
+    setStatus('Getrennt', '');
+    showConnected(false);
+    log('Verbindung getrennt.', 'warn');
+  }
+
+  async function disconnect() {
+    setBusy(true);
+    try { if (S.link) await S.link.close(); } catch (e) { }
+    S.link = null; S.connected = false;
+    showConnected(false); setStatus('Nicht verbunden', '');
+    log('Getrennt.');
+    setBusy(false);
+  }
+
+  async function establish() {
+    setStatus('Verbinde …', 'busy');
+    S.connected = false;
+    if (S.link) { try { await S.link.close(); } catch (e) { } }
+    const link = new Link(S.device);
+    S.link = link;
+    await link.connect();
+    log('GATT verbunden (' + link.serviceLabel + ')');
+    const name = ($('nameInput').value || '').trim() || S.device.name || '';
+    if (!name) throw new Error('BLE-Name fehlt (Verschlüsselungsschlüssel).');
+    const profiles = [
+      { sync: N.SYNC_A5, fw: true, label: '5A A5 · FW' },
+      { sync: N.SYNC_A5, fw: false, label: '5A A5 · Zero' },
+      { sync: N.SYNC_B5, fw: true, label: '5A B5 · FW' },
+      { sync: N.SYNC_B5, fw: false, label: '5A B5 · Zero' }
+    ];
+    let lastErr = null;
+    for (const prof of profiles) {
+      try {
+        const ecb = prof.fw ? N.FW_DATA : N.ZEROS16;
+        const ctx = N.makeCtx(ecb);
+        ctx.key1 = N.utf8(name); ctx.key2 = ecb; ctx.counter = 0;
+        const req = N.buildFrame(N.BOARD_BLE, N.CMD.PRE_COMM, 0, new Uint8Array(0), prof.sync);
+        await link.drain(90);
+        await link.send(N.encryptFrame(ctx, req));
+        const deadline = Date.now() + 3000;
+        let resp = null;
+        while (Date.now() < deadline) {
+          let raw;
+          try { raw = await link.recvRaw(deadline - Date.now()); } catch (e) { break; }
+          const d = N.decryptFrame(ctx, raw);
+          if (!d.ok) continue;
+          if (N.bytesEqual(d.plain, req)) continue;
+          const r = N.parseResponse(d.plain, prof.sync);
+          if (r && r.cmd === N.CMD.PRE_COMM && r.data.length >= 30) { resp = r; break; }
+        }
+        if (!resp) { lastErr = new ProfileMismatch('keine gültige PRE_COMM-Antwort'); log('Profil ' + prof.label + ': keine Antwort'); continue; }
+        const auth = N.pad16(resp.data.slice(0, 16));
+        const sn = resp.data.slice(16, 30);
+        log('Profil ' + prof.label + ' ok · SN ' + N.ascii(sn) + ' · Passwort gespeichert: ' + (resp.index !== 0 ? 'ja' : 'nein'));
+        const pwd = await finishHandshake(link, ctx, prof, name, auth, sn, resp.index !== 0);
+        S.ctx = ctx; S.sync2 = prof.sync; S.name = name; S.pwd = pwd; S.sn = sn;
+        S.profileLabel = prof.label; S.regs = {};
+        S.connected = true;
+        saveSession(S.device.id, name, pwd, sn);
+        setStatus('Verbunden · ' + name, 'ok');
+        log('Authentifiziert.', 'ok');
+        showConnected(true);
+        setBusy(true);
+        await refreshRegs();
+        return;
+      } catch (e) {
+        if (e instanceof ProfileMismatch) { lastErr = e; continue; }
+        throw e;
+      }
+    }
+    throw new Error('Handshake fehlgeschlagen – kein Profil passte' + (lastErr ? ' (' + lastErr.message + ')' : ''));
+  }
+
+  async function authStep(link, ctx, pwd, prof, sn) {
+    ctx.key1 = pwd; ctx.key2 = ctx.auth;
+    const frame = N.buildFrame(N.BOARD_BLE, N.CMD.AUTH, 0, sn.slice(0, 14), prof.sync);
+    await link.send(N.encryptFrame(ctx, frame));
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      let raw;
+      try { raw = await link.recvRaw(deadline - Date.now()); } catch (e) { break; }
+      const d = N.decryptFrame(ctx, raw);
+      if (!d.ok) continue;
+      const r = N.parseResponse(d.plain, prof.sync);
+      if (r && r.cmd === N.CMD.AUTH) return r.index === 1;
+    }
+    return false;
+  }
+
+  async function finishHandshake(link, ctx, prof, name, auth, sn, stored) {
+    ctx.auth = auth; ctx.counter = 1;
+    let pwd = null;
+    const cached = findSession(S.device.id, name);
+    if (stored && cached) {
+      log('Session-Passwort gefunden – AUTH direkt …');
+      if (await authStep(link, ctx, cached, prof, sn)) { pwd = cached; }
+      else log('Session-Passwort abgelehnt – neues SET_PWD.', 'warn');
+    }
+    if (!pwd) {
+      ctx.key1 = N.utf8(name); ctx.key2 = ctx.auth;
+      pwd = N.generatePassword(auth, Date.now());
+      log('SET_PWD – falls der Roller blinkt: Power-Taste am Roller kurz drücken …');
+      const deadline = Date.now() + 60000;
+      let nextSend = 0, accepted = false;
+      while (Date.now() < deadline) {
+        if (Date.now() >= nextSend) {
+          ctx.key1 = N.utf8(name); ctx.key2 = ctx.auth;
+          const f = N.buildFrame(N.BOARD_BLE, N.CMD.SET_PWD, 0, pwd, prof.sync);
+          await link.send(N.encryptFrame(ctx, f));
+          nextSend = Date.now() + 2000;
+        }
+        const wait = Math.min(nextSend, deadline) - Date.now();
+        let raw;
+        try { raw = await link.recvRaw(wait); } catch (e) { if (Date.now() >= deadline) break; continue; }
+        const d = N.decryptFrame(ctx, raw);
+        if (!d.ok) continue;
+        const r = N.parseResponse(d.plain, prof.sync);
+        if (r && r.cmd === N.CMD.SET_PWD && r.index === 1) { accepted = true; break; }
+      }
+      if (!accepted) throw new Error('SET_PWD nicht akzeptiert (Timeout – Taste am Roller gedrückt?).');
+      log('Passwort akzeptiert.');
+      if (!(await authStep(link, ctx, pwd, prof, sn))) throw new Error('AUTH abgelehnt (Seriennummer/Passwort).');
+    }
+    return pwd;
+  }
+
+  // ---- register access ----------------------------------------------------
+  async function readReg(target, reg, len, timeoutMs) {
+    const link = S.link, ctx = S.ctx, sync = S.sync2;
+    const frame = N.buildFrame(target, N.CMD.READ, reg, Uint8Array.from([len]), sync);
+    await link.send(N.encryptFrame(ctx, frame));
+    const deadline = Date.now() + (timeoutMs || 1500);
+    while (Date.now() < deadline) {
+      let raw;
+      try { raw = await link.recvRaw(deadline - Date.now()); } catch (e) { break; }
+      const d = N.decryptFrame(ctx, raw);
+      if (!d.ok) continue;
+      const r = N.parseResponse(d.plain, sync);
+      if (r && r.cmd === N.CMD.READ_RESP && r.index === reg && r.data.length >= len) return r.data.slice(0, len);
+    }
+    throw new Error('keine Antwort auf Read ' + hexByte(target) + ':' + hexByte(reg));
+  }
+
+  async function writeNR(target, reg, data) {
+    const link = S.link, ctx = S.ctx, sync = S.sync2;
+    const frame = N.buildFrame(target, N.CMD.WRITE_NR, reg, data, sync);
+    await link.send(N.encryptFrame(ctx, frame));
+    await sleep(150);
+    while (link.frames.length) {
+      const raw = link.frames.shift();
+      N.decryptFrame(ctx, raw);
+    }
+  }
+
+  async function writeAck(target, reg, data) {
+    const link = S.link, ctx = S.ctx, sync = S.sync2;
+    const frame = N.buildFrame(target, N.CMD.WRITE, reg, data, sync);
+    await link.send(N.encryptFrame(ctx, frame));
+    const deadline = Date.now() + 1500;
+    while (Date.now() < deadline) {
+      let raw;
+      try { raw = await link.recvRaw(deadline - Date.now()); } catch (e) { break; }
+      const d = N.decryptFrame(ctx, raw);
+      if (!d.ok) continue;
+      const r = N.parseResponse(d.plain, sync);
+      if (r && r.cmd === N.CMD.WRITE_RESP && r.index === reg) return r;
+    }
+    return null;
+  }
+
+  // ---- UI actions ---------------------------------------------------------
+  function buildRegTable() {
+    const wrap = $('regRows');
+    for (const r of REGS) {
+      const div = document.createElement('div');
+      div.className = 'regrow'; div.dataset.reg = r.reg;
+      const name = document.createElement('div');
+      name.className = 'regname';
+      const b = document.createElement('b'); b.textContent = hexByte(r.reg);
+      name.appendChild(b); name.appendChild(document.createTextNode(' ' + r.name));
+      const val = document.createElement('div'); val.className = 'val'; val.textContent = '–';
+      div.appendChild(name); div.appendChild(val);
+      wrap.appendChild(div);
+    }
+  }
+
+  function updateSpeedCard() {
+    const raw = S.regs[0x46];
+    if (raw === undefined) {
+      $('curSpeed').textContent = '–';
+      $('curDetail').textContent = 'Register 0x46 nicht gelesen';
+      return;
+    }
+    const scale = N.pickScale(raw, $('scaleSel').value);
+    const kmh = scale === 'tenths' ? raw / 10 : raw;
+    $('curSpeed').textContent = fmtKmh(kmh);
+    $('curDetail').textContent = '0x46 roh ' + raw + ' · Skala ' + (scale === 'tenths' ? 'Zehntel-km/h' : 'ganze km/h') + ' · ' + (S.profileLabel || '');
+  }
+
+  async function refreshRegs() {
+    for (const r of REGS) {
+      const cell = document.querySelector('[data-reg="' + r.reg + '"] .val');
+      try {
+        const data = await readReg(N.BOARD_VCU, r.reg, 2, 1200);
+        const v = N.u16le(data);
+        S.regs[r.reg] = v;
+        if (cell) cell.textContent = v + '  (' + N.hex(data) + ')';
+      } catch (e) {
+        if (cell) cell.textContent = '— keine Antwort';
+      }
+    }
+    updateSpeedCard();
+    const v = S.regs[0x46];
+    if (v !== undefined && S.connected) {
+      const scale = N.pickScale(v, $('scaleSel').value);
+      setStatus('Verbunden · 0x46 = ' + (scale === 'tenths' ? fmtKmh(v / 10) + ' km/h' : v + ' km/h'), 'ok');
+    }
+  }
+
+  async function setSpeed() {
+    if (!S.connected || S.busy) return;
+    const target = parseFloat(String($('targetSpeed').value).replace(',', '.'));
+    if (!(target > 0 && target < 300)) { log('Zielgeschwindigkeit ungültig.', 'err'); return; }
+    setBusy(true);
+    try {
+      const before = await readReg(N.BOARD_VCU, 0x46, 2, 1500);
+      const rawBefore = N.u16le(before);
+      S.regs[0x46] = rawBefore;
+      const scale = N.pickScale(rawBefore, $('scaleSel').value);
+      const enc = N.encodeSpeed(target, scale);
+      const beforeKmh = scale === 'tenths' ? rawBefore / 10 : rawBefore;
+      log('0x46 aktuell roh ' + rawBefore + ' (' + fmtKmh(beforeKmh) + ' km/h, Skala ' + scale + ') · schreibe ' + fmtKmh(target) + ' km/h als ' + N.hex(enc.payload) + ' (' + enc.value + ') …');
+      await writeNR(N.BOARD_VCU, 0x46, enc.payload);
+      await sleep(500);
+      const after = await readReg(N.BOARD_VCU, 0x46, 2, 1500);
+      const rawAfter = N.u16le(after);
+      S.regs[0x46] = rawAfter;
+      const shown = scale === 'tenths' ? rawAfter / 10 : rawAfter;
+      const cell = document.querySelector('[data-reg="70"] .val');
+      if (cell) cell.textContent = rawAfter + '  (' + N.hex(after) + ')';
+      if (rawAfter === enc.value) {
+        log('Bestätigt: 0x46 = ' + rawAfter + ' → ' + fmtKmh(shown) + ' km/h', 'ok');
+        setStatus('Verbunden · Limit ' + fmtKmh(shown) + ' km/h', 'ok');
+      } else {
+        log('NICHT bestätigt: Readback roh ' + rawAfter + ' (' + fmtKmh(shown) + ' km/h), erwartet ' + enc.value + '. Roller hat den Wert nicht übernommen.', 'err');
+      }
+      updateSpeedCard();
+    } catch (e) { log('Fehler: ' + errText(e), 'err'); }
+    finally { setBusy(false); }
+  }
+
+  function parseHexInt(s) {
+    const v = parseInt(String(s || '').trim().replace(/^0x/i, ''), 16);
+    return Number.isFinite(v) ? v : NaN;
+  }
+
+  async function expertRead() {
+    if (!S.connected || S.busy) return;
+    const target = parseHexInt($('exTarget').value), reg = parseHexInt($('exReg').value), len = parseInt($('exLen').value, 10);
+    if (!(target >= 0 && target <= 255) || !(reg >= 0 && reg <= 255) || !(len >= 1 && len <= 64)) { log('Board/Register/Länge ungültig.', 'err'); return; }
+    setBusy(true);
+    try {
+      const data = await readReg(target, reg, len, 2000);
+      log('Read ' + hexByte(target) + ':' + hexByte(reg) + ' [' + len + 'B] = ' + N.hex(data) + (len >= 2 ? ' · u16=' + N.u16le(data) : ''), 'ok');
+    } catch (e) { log('Fehler: ' + errText(e), 'err'); }
+    finally { setBusy(false); }
+  }
+
+  async function expertWrite() {
+    if (!S.connected || S.busy) return;
+    const target = parseHexInt($('exTarget').value), reg = parseHexInt($('exReg').value);
+    if (!(target >= 0 && target <= 255) || !(reg >= 0 && reg <= 255)) { log('Board/Register ungültig.', 'err'); return; }
+    let data;
+    try { data = N.fromHex($('exData').value); } catch (e) { log('Hex ungültig: ' + e.message, 'err'); return; }
+    if (!data.length || data.length > 64) { log('Schreibdaten müssen 1–64 Bytes sein.', 'err'); return; }
+    const ack = $('exAck').checked;
+    setBusy(true);
+    try {
+      if (ack) {
+        const r = await writeAck(target, reg, data);
+        if (r) log('WRITE ' + hexByte(target) + ':' + hexByte(reg) + ' ' + N.hex(data) + ' → ACK (Daten ' + N.hex(r.data) + ')', 'ok');
+        else log('WRITE ' + hexByte(target) + ':' + hexByte(reg) + ' ' + N.hex(data) + ' → kein ACK (Timeout)', 'warn');
+      } else {
+        await writeNR(target, reg, data);
+        log('WRITE_NR ' + hexByte(target) + ':' + hexByte(reg) + ' ' + N.hex(data) + ' gesendet', 'ok');
+      }
+    } catch (e) { log('Fehler: ' + errText(e), 'err'); }
+    finally { setBusy(false); }
+  }
+
+  // ---- wiring -------------------------------------------------------------
+  $('btnConnect').addEventListener('click', async () => {
+    if (S.busy) return;
+    if (S.connected) { await disconnect(); return; }
+    await connectFlow();
+  });
+  $('btnSetSpeed').addEventListener('click', setSpeed);
+  $('btnRefreshRegs').addEventListener('click', async () => {
+    if (!S.connected || S.busy) return;
+    setBusy(true);
+    try { await refreshRegs(); log('Register neu gelesen.', 'ok'); }
+    finally { setBusy(false); }
+  });
+  $('scaleSel').addEventListener('change', updateSpeedCard);
+  $('btnExRead').addEventListener('click', expertRead);
+  $('btnExWrite').addEventListener('click', expertWrite);
+  $('btnClearLog').addEventListener('click', () => { $('log').textContent = ''; });
+
+  buildRegTable();
+  showConnected(false);
+  setStatus('Nicht verbunden', '');
+  log('Bereit. „Roller verbinden“ tippen.');
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(() => {
+      log('Offline-Cache aktiv.');
+    }).catch(() => { /* ohne SW läuft die Seite trotzdem, solange sie geladen ist */ });
+  }
+})();
+// ==== NB-APP-END ====
+</script>
+</body>
+</html>
