@@ -97,7 +97,7 @@
     <button id="btnConnect">Roller verbinden</button>
     <label for="nameInput">BLE-Name / Seriennummer (Verschlüsselungsschlüssel)</label>
     <input id="nameInput" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="wird beim Verbinden gesetzt">
-    <div class="hint">Beim Verbinden öffnet sich die Bluetooth-Auswahl. Der Roller muss wach sein und darf nicht mit einer anderen App verbunden sein.</div>
+    <div class="hint">Beim Verbinden öffnet sich die Bluetooth-Auswahl. Der Roller muss wach sein und darf nicht mit einer anderen App verbunden sein. Als Schlüssel gilt die Seriennummer (GATT 0x2A00); die App liest sie selbst aus. Klappt das auf dem iPhone nicht, Seriennummer von der Plakette/aus der Segway-App in das Feld eintragen.</div>
   </section>
 
   <section id="cardSpeed" class="card" hidden>
@@ -532,6 +532,8 @@ const NB = (() => {
   ];
 
   const SESSION_KEY = 'zt3_sessions_v1';
+  let nameAuto = '';       // Anzeigename aus der Bluetooth-Auswahl
+  let nameTouched = false; // true, sobald killywilly das Feld von Hand ändert
   const S = {
     device: null, link: null, ctx: null, sync2: N.SYNC_A5, name: '', pwd: null, sn: null,
     profileLabel: '', connected: false, busy: false, regs: {}
@@ -584,37 +586,69 @@ const NB = (() => {
   // ---- BLE transport ------------------------------------------------------
   class Link {
     constructor(device) {
-      this.device = device; this.writeChar = null; this.notifyChar = null;
+      this.device = device; this.writeChar = null; this.notifyChar = null; this.notifyChars = [];
       this.serviceLabel = ''; this.buf = []; this.frames = []; this.waiters = [];
-      this._onValue = ev => this._onNotify(ev.target.value);
+      this.rxCount = 0; this.rxBytes = 0; this.onRaw = null;
+      this._onValue = ev => this._onNotify(ev && ev.target && ev.target.value);
       this._onDisconnect = () => onDisconnected();
     }
     async connect() {
       const server = await this.device.gatt.connect();
+      this.server = server;
       let lastErr = null;
       for (const s of SERVICES) {
         try {
           const svc = await server.getPrimaryService(s.svc);
-          const w = await svc.getCharacteristic(s.write);
-          const n = await svc.getCharacteristic(s.notify);
-          this.writeChar = w; this.notifyChar = n; this.serviceLabel = s.label;
+          const chars = await svc.getCharacteristics();
+          const notifies = chars.filter(c => c.properties.notify || c.properties.indicate);
+          const writes = chars.filter(c => c.properties.writeWithoutResponse || c.properties.write);
+          if (!notifies.length || !writes.length) { lastErr = new Error('Service ' + s.label + ' ohne Notify/Write'); continue; }
+          this.writeChar = writes.find(c => c.uuid === s.write) || writes.find(c => c.properties.writeWithoutResponse) || writes[0];
+          this.notifyChars = notifies;
+          this.notifyChar = notifies.find(c => c.uuid === s.notify) || notifies[0];
+          this.serviceLabel = s.label;
           break;
         } catch (e) { lastErr = e; }
       }
-      if (!this.writeChar) throw new Error('Kein passender GATT-Service (' + errText(lastErr) + ')');
-      this.notifyChar.addEventListener('characteristicvaluechanged', this._onValue);
-      await this.notifyChar.startNotifications();
+      if (!this.writeChar || !this.notifyChars.length) throw new Error('Kein passender GATT-Service (' + errText(lastErr) + ')');
+      for (const nc of this.notifyChars) {
+        try { nc.addEventListener('characteristicvaluechanged', this._onValue); await nc.startNotifications(); } catch (e) { lastErr = e; }
+      }
+      log('Kanäle: sende auf …' + this.writeChar.uuid.slice(4, 8) + ', höre auf ' + this.notifyChars.map(c => '…' + c.uuid.slice(4, 8)).join(' '));
       this.device.addEventListener('gattserverdisconnected', this._onDisconnect);
       await this.drain(150);
     }
+    // GATT Device Name (0x2A00). On Segway/Ninebot scooters this is the serial,
+    // which is the real encryption key1 – the advertised BLE name often is not.
+    async readGattName() {
+      if (!this.server) return '';
+      const attempts = [
+        ['generic_access', '2a00'],
+        ['generic_access', 'device_name'],
+        ['00001800-0000-1000-8000-00805f9b34fb', '00002a00-0000-1000-8000-00805f9b34fb']
+      ];
+      for (const [svcId, chrId] of attempts) {
+        try {
+          const svc = await this.server.getPrimaryService(svcId);
+          const ch = await svc.getCharacteristic(chrId);
+          const v = await ch.readValue();
+          const f = v && typeof v.bytes === 'function' ? v.bytes() : new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+          const s = new TextDecoder('utf-8').decode(f).replace(/\0/g, '').trim();
+          if (s) return s;
+        } catch (e) { /* Blocklist oder nicht vorhanden – nächster Versuch */ }
+      }
+      return '';
+    }
     async close() {
-      try { if (this.notifyChar) { this.notifyChar.removeEventListener('characteristicvaluechanged', this._onValue); await this.notifyChar.stopNotifications(); } } catch (e) { }
+      try { for (const nc of (this.notifyChars || [])) { nc.removeEventListener('characteristicvaluechanged', this._onValue); try { await nc.stopNotifications(); } catch (e) { } } } catch (e) { }
       try { this.device.removeEventListener('gattserverdisconnected', this._onDisconnect); } catch (e) { }
       try { if (this.device.gatt.connected) this.device.gatt.disconnect(); } catch (e) { }
       this.frames = []; this.buf = []; this.waiters.splice(0).forEach(w => { clearTimeout(w.timer); w.reject(new Error('geschlossen')); });
     }
     _onNotify(dv) {
       if (!dv) return;
+      this.rxCount++; this.rxBytes += dv.byteLength;
+      if (this.onRaw) this.onRaw(dv);
       for (let i = 0; i < dv.byteLength; i++) this.buf.push(dv.getUint8(i));
       this._extract();
     }
@@ -675,9 +709,10 @@ const NB = (() => {
     setBusy(true);
     try {
       log('Bluetooth-Auswahl öffnen …');
-      const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES.map(s => s.svc) });
+      const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [...SERVICES.map(s => s.svc), 'generic_access', 'device_information', '00001800-0000-1000-8000-00805f9b34fb', '0000180a-0000-1000-8000-00805f9b34fb'] });
       S.device = device;
-      if (device.name) $('nameInput').value = device.name;
+      nameAuto = device.name || '';
+      if (!nameTouched && nameAuto) $('nameInput').value = nameAuto;
       await establish();
     } catch (e) {
       if (e && e.name === 'NotFoundError') log('Auswahl abgebrochen.');
@@ -711,8 +746,26 @@ const NB = (() => {
     S.link = link;
     await link.connect();
     log('GATT verbunden (' + link.serviceLabel + ')');
-    const name = ($('nameInput').value || '').trim() || S.device.name || '';
-    if (!name) throw new Error('BLE-Name fehlt (Verschlüsselungsschlüssel).');
+    link.onRaw = dv => {
+      if (link.rxCount > 6) return;
+      const a = []; for (let i = 0; i < Math.min(dv.byteLength, 24); i++) a.push(dv.getUint8(i).toString(16).padStart(2, '0').toUpperCase());
+      log('RX ' + dv.byteLength + ' B: ' + a.join(' ') + (dv.byteLength > 24 ? ' …' : ''));
+    };
+    const gattName = await link.readGattName().catch(() => '');
+    const typed = ($('nameInput').value || '').trim();
+    let name, nameSrc;
+    if (gattName && (!typed || !nameTouched)) {
+      name = gattName; nameSrc = 'GATT 0x2A00';
+      $('nameInput').value = gattName;
+    } else if (typed) {
+      name = typed; nameSrc = nameTouched ? 'manuelle Eingabe' : 'Anzeigename';
+    } else if (gattName) {
+      name = gattName; nameSrc = 'GATT 0x2A00';
+    } else {
+      name = '';
+    }
+    log('Schlüssel: "' + name + '" (' + nameSrc + ') · Anzeigename: "' + (S.device.name || '') + '" · GATT-Name: "' + gattName + '"');
+    if (!name) throw new Error('BLE-Name/Seriennummer fehlt (Verschlüsselungsschlüssel).');
     const profiles = [
       { sync: N.SYNC_A5, fw: true, label: '5A A5 · FW' },
       { sync: N.SYNC_A5, fw: false, label: '5A A5 · Zero' },
@@ -729,17 +782,25 @@ const NB = (() => {
         await link.drain(90);
         await link.send(N.encryptFrame(ctx, req));
         const deadline = Date.now() + 3000;
-        let resp = null;
+        const rxBefore = link.rxCount;
+        let resp = null, rxFrames = 0, rxBad = 0;
         while (Date.now() < deadline) {
           let raw;
           try { raw = await link.recvRaw(deadline - Date.now()); } catch (e) { break; }
+          rxFrames++;
           const d = N.decryptFrame(ctx, raw);
-          if (!d.ok) continue;
+          if (!d.ok) { rxBad++; continue; }
           if (N.bytesEqual(d.plain, req)) continue;
           const r = N.parseResponse(d.plain, prof.sync);
           if (r && r.cmd === N.CMD.PRE_COMM && r.data.length >= 30) { resp = r; break; }
         }
-        if (!resp) { lastErr = new ProfileMismatch('keine gültige PRE_COMM-Antwort'); log('Profil ' + prof.label + ': keine Antwort'); continue; }
+        if (!resp) {
+          lastErr = new ProfileMismatch('keine gültige PRE_COMM-Antwort');
+          const diag = link.rxCount === rxBefore ? '0 Bytes empfangen'
+            : (rxFrames + ' Frames, davon ' + rxBad + ' nicht entschlüsselbar');
+          log('Profil ' + prof.label + ': keine Antwort (' + diag + ')');
+          continue;
+        }
         const auth = N.pad16(resp.data.slice(0, 16));
         const sn = resp.data.slice(16, 30);
         log('Profil ' + prof.label + ' ok · SN ' + N.ascii(sn) + ' · Passwort gespeichert: ' + (resp.index !== 0 ? 'ja' : 'nein'));
@@ -993,6 +1054,7 @@ const NB = (() => {
     finally { setBusy(false); }
   });
   $('scaleSel').addEventListener('change', updateSpeedCard);
+  $('nameInput').addEventListener('input', () => { nameTouched = true; });
   $('btnExRead').addEventListener('click', expertRead);
   $('btnExWrite').addEventListener('click', expertWrite);
   $('btnClearLog').addEventListener('click', () => { $('log').textContent = ''; });

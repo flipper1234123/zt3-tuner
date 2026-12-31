@@ -1,5 +1,6 @@
-/* Offline-Cache für den ZT3 Pro Tuner. Einmal online laden, danach ohne Netz. */
-const CACHE = 'zt3-tuner-v1';
+/* Offline-Cache für den ZT3 Pro Tuner.
+   Navigation: erst Netz (holt Updates), sonst Cache. Assetts: Cache-first. */
+const CACHE = 'zt3-tuner-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {
@@ -17,6 +18,17 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  const isNavigate = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
+  if (isNavigate) {
+    event.respondWith(
+      fetch(req).then(resp => {
+        const copy = resp.clone();
+        caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        return resp;
+      }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html')))
+    );
+    return;
+  }
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(hit => {
       if (hit) return hit;
