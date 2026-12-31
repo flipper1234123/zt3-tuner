@@ -1,6 +1,6 @@
-/* Offline-Cache für den ZT3 Pro Tuner.
+﻿/* Offline-Cache für den ZT3 Pro Tuner.
    Navigation: erst Netz (holt Updates), sonst Cache. Assetts: Cache-first. */
-const CACHE = 'zt3-tuner-v3';
+const CACHE = 'zt3-tuner-v4';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {
